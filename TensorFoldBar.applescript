@@ -219,8 +219,18 @@ on addItem(theMenu, theTitle, theAction)
  return menuEntry
 end addItem
 
+on updatedRuntimePath()
+ return ((current application's NSHomeDirectory()) as text) & "/Library/Application Support/TensorFold Bar/runtime"
+end updatedRuntimePath
+
 on binaryPath()
  if my isInkling() then return ((current application's NSHomeDirectory()) as text) & inklingRuntime
+ set fileManager to current application's NSFileManager's defaultManager()
+ set runtimePath to my updatedRuntimePath()
+ set updatedBinary to runtimePath & "/bin/tensorfold-native"
+ if (fileManager's isExecutableFileAtPath:updatedBinary) as boolean then return updatedBinary
+ set previousBinary to runtimePath & ".previous/bin/tensorfold-native"
+ if (fileManager's isExecutableFileAtPath:previousBinary) as boolean then return previousBinary
  return (((current application's NSBundle's mainBundle())'s resourcePath()) as text) & "/runtime/bin/tensorfold-native"
 end binaryPath
 
@@ -596,7 +606,7 @@ on updateEngine:sender
  set resourceDir to (current application's NSBundle's mainBundle()'s resourcePath()) as text
  set worker to current application's NSTask's new()
  worker's setLaunchPath:"/bin/bash"
- worker's setArguments:{resourceDir & "/update.sh", resourceDir & "/runtime"}
+ worker's setArguments:{resourceDir & "/update.sh", my updatedRuntimePath()}
  worker's setStandardOutput:logHandle
  worker's setStandardError:logHandle
  set phase to "Updating"

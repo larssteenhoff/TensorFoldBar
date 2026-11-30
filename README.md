@@ -36,7 +36,7 @@ Opening TensorFold Bar automatically starts the saved model: it checks/downloads
 - Download progress: while a checkpoint downloads, the menu bar shows its percentage and the status row shows downloaded and total GiB.
 - Menu bar: shows `TF · <RAM> GB available` at a fixed width, adding a pause mark while paused and the percentage while a model downloads.
 - Available RAM: estimated reclaimable memory (free + inactive + speculative pages), refreshed every three seconds. This is an estimate, not Activity Monitor's memory pressure metric.
-- Update TensorFold to latest: available when stopped; fetch the latest upstream Apple Silicon release, verify its published SHA-256 checksum, and replace the bundled engine.
+- Update TensorFold to latest: available when stopped; fetch the latest upstream Apple Silicon release, verify its published SHA-256 checksum, and install the engine outside the signed app bundle.
 - Copy API URL and Show log.
 - Benchmark: sends one local request for up to the selected output token limit. Choose 32–4,096 tokens from the Output tokens submenu (default: 64); the choice is remembered. While measuring, the menu says “Benchmark running…”; result rows appear only after successful completion. It measures the model the server has loaded (`local-model`), and the first result row names that model and the context window, for example “Benchmark (Qwen3.8 Flash Next · 6-bit, 64K)”. Results include overall output tokens/second, elapsed seconds, prefill speed, and time to first token. Prefill and first-token times come from TensorFold's per-response `tensorfold.prefill_seconds` and `tensorfold.time_to_first_token` fields. Prefill speed uses uncached prompt tokens; fully cached prompts are labeled, and missing timing/count fields show unavailable. Overall speed includes prompt processing and generation. This is an end-to-end measurement; cached prompts affect results. Results stay local. Stop or Quit cancels the benchmark.
 
@@ -80,7 +80,7 @@ Building downloads the latest TensorFold runtime from its upstream GitHub releas
 TENSORFOLD_RUNTIME="/absolute/path/to/tensorfold-1.3.4-macos-arm64" bash build.sh
 ```
 
-Move the resulting app to a writable location. Updates modify its bundled runtime; managed or read-only installations may prevent updates. The build uses local ad hoc signing, not Apple notarization.
+Engine updates are installed in `~/Library/Application Support/TensorFold Bar/runtime`. The toolbar uses the installed update when available and otherwise uses the bundled engine. The app bundle is read-only during updates. The build uses local ad hoc signing, not Apple notarization.
 
 ## Status
 
