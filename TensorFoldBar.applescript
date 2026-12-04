@@ -5,6 +5,8 @@ use scripting additions
 property parent : class "NSObject"
 property statusItem : missing value
 property statusLine : missing value
+property useOMLX : false
+property engineItem : missing value
 property startItem : missing value
 property pauseItem : missing value
 property stopItem : missing value
@@ -18,12 +20,12 @@ property modelID : "mlx-community/Qwen3.5-2B-MLX-4bit"
 property modelIndex : 1
 property modelItem : missing value
 property modelOptions : {}
-property modelNames : {"Qwen3.5 2B · 4-bit", "Qwen3.8 27B · 4-bit", "Qwen3.8 Flash Next · 4-bit", "Qwen3.8 Flash Next · 6-bit", "GLM-5.3 Flash · 4-bit (experimental)", "Inkling 2 Mini · vision (experimental)"}
-property modelRepos : {"mlx-community/Qwen3.5-2B-MLX-4bit", "TensorFold/Qwen3.8-27B-MLX-4bit", "TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP", "TensorFold/Qwen3.8-Flash-Next-MLX-6bit-MTP", "TensorFold/GLM-5.3-Flash-MLX-4bit-MTP", "thinkingmachines/Inkling-2-Mini"}
+property modelNames : {"Qwen3.5 2B · 4-bit", "Qwen3.8 27B · 4-bit", "Qwen3.8 Flash Next · 4-bit", "Qwen3.8 Flash Next · 6-bit", "GLM-5.3 Flash · 4-bit (experimental)", "Inkling 2 Mini · vision (experimental)", "Qwen4 35B-A3B · Uncensored oQ4e MTP"}
+property modelRepos : {"mlx-community/Qwen3.5-2B-MLX-4bit", "TensorFold/Qwen3.8-27B-MLX-4bit", "TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP", "TensorFold/Qwen3.8-Flash-Next-MLX-6bit-MTP", "TensorFold/GLM-5.3-Flash-MLX-4bit-MTP", "thinkingmachines/Inkling-2-Mini", "dsif2012/Qwen4-35B-A3B-Uncensored-oQ4e-mtp"}
 -- The id each model is served under; `local-model` stays an alias for clients that name it.
-property servedNames : {"qwen3.5-2b", "qwen3.8-27b", "qwen3.8-flash-next", "qwen3.8-flash-next", "glm-5.3-flash", "inkling-2-mini"}
+property servedNames : {"qwen3.5-2b", "qwen3.8-27b", "qwen3.8-flash-next", "qwen3.8-flash-next", "glm-5.3-flash", "inkling-2-mini", "Qwen4-35B-A3B-Uncensored-oQ4e-mtp"}
 -- Revisions pinned for a download; "" downloads the repository's main branch.
-property modelRevisions : {"93760be4f1f69842a46bc13dbdc0f19e291392a3", "", "", "", "", "ed40e7da625f594fc9c4990f5f66be24873c22d7"}
+property modelRevisions : {"93760be4f1f69842a46bc13dbdc0f19e291392a3", "", "", "", "", "ed40e7da625f594fc9c4990f5f66be24873c22d7", "f1f7fcc257b43355cf668ef304d581fff9f9c10d"}
 -- Inkling 2 Mini needs TensorFold built from its open pull requests (#4337 Metal with vision, #4124
 -- reply parsing); the bundled runtime cannot load it. Relative to the home folder.
 property inklingRuntime : "/GitHub/TensorFold-inkling/zig-out/native/bin/tensorfold-native"
@@ -43,7 +45,7 @@ property benchmarkTokens : 64
 property contextTokens : 65536
 property contextChoices : {4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576}
 -- Longest context each entry of modelRepos declares (config.json max_position_embeddings).
-property modelMaxContext : {262144, 262144, 262144, 262144, 1048576, 1048576}
+property modelMaxContext : {262144, 262144, 262144, 262144, 1048576, 1048576, 1048576}
 property contextItem : missing value
 property contextOptions : {}
 property restartPending : false
@@ -64,12 +66,12 @@ on run
  -- A fixed width sized for the longest title, with equal-width digits, keeps the item from
  -- resizing (and nudging its neighbours) each time the RAM reading or download percentage changes.
  set barFont to current application's NSFont's monospacedDigitSystemFontOfSize:0 weight:(current application's NSFontWeightRegular)
- set widestTitle to current application's NSString's stringWithString:"TF Ⅱ 100% · 888.8 GB available"
+ set widestTitle to current application's NSString's stringWithString:"AI Toolbar Ⅱ 100% · 888.8 GB available"
  set titleSize to widestTitle's sizeWithAttributes:{NSFont:barFont}
  set statusItem to (current application's NSStatusBar's systemStatusBar())'s statusItemWithLength:((width of titleSize) + 16)
  (statusItem's button())'s setFont:barFont
- set mainMenu to (current application's NSMenu's alloc())'s initWithTitle:"TensorFold"
- set statusLine to my addItem(mainMenu, "TensorFold — Stopped", "statusInfo:")
+ set mainMenu to (current application's NSMenu's alloc())'s initWithTitle:"AI Toolbar"
+ set statusLine to my addItem(mainMenu, "AI Toolbar — Stopped", "statusInfo:")
  set savedModel to (current application's NSUserDefaults's standardUserDefaults())'s stringForKey:"selectedModelRepo"
  if savedModel is not missing value then
   repeat with i from 1 to count of modelRepos
@@ -77,6 +79,7 @@ on run
   end repeat
  end if
  set modelID to item modelIndex of modelRepos
+ set useOMLX to ((current application's NSUserDefaults's standardUserDefaults())'s boolForKey:"useOMLX") as boolean
  set modelItem to my addItem(mainMenu, "Model: " & item modelIndex of modelNames, "statusInfo:")
  set modelMenu to (current application's NSMenu's alloc())'s initWithTitle:"Model"
  set modelOptions to {}
@@ -88,6 +91,7 @@ on run
  modelMenu's addItem:(current application's NSMenuItem's separatorItem())
  my addItem(modelMenu, "DeepSeek Flash — unavailable in native runtime…", "deepSeekInfo:")
  modelItem's setSubmenu:modelMenu
+ set engineItem to my addItem(mainMenu, "Use oMLX", "selectEngine:")
  set savedContext to (current application's NSUserDefaults's standardUserDefaults())'s integerForKey:"contextTokens"
  if (savedContext as integer) is in contextChoices then set contextTokens to savedContext as integer
  my fitContextToModel()
@@ -129,7 +133,7 @@ on run
  my addItem(mainMenu, "Show log…", "showLog:")
  set updateItem to my addItem(mainMenu, "Update TensorFold to latest…", "updateEngine:")
  mainMenu's addItem:(current application's NSMenuItem's separatorItem())
- my addItem(mainMenu, "Quit TensorFold Bar", "quitApp:")
+ my addItem(mainMenu, "Quit AI Toolbar", "quitApp:")
  statusItem's setMenu:mainMenu
  set pollTimer to current application's NSTimer's scheduledTimerWithTimeInterval:3 target:me selector:"refresh:" userInfo:(missing value) repeats:true
  my adoptRunningDownload()
@@ -155,6 +159,7 @@ end shellOutput
 
 -- A download left running by an earlier copy of this app keeps going; watch it instead of starting a second one.
 on adoptRunningDownload()
+ if (not useOMLX) and my isLocalQwen4() then return
  -- The bracket keeps each pattern from matching the shell that runs pgrep.
  set ownPattern to "[d]ownload.sh " & modelID
  set enginePattern to "[t]ensorfold-native pull " & modelID
@@ -184,6 +189,14 @@ on pinnedTarget()
  return modelID & "@" & revision
 end pinnedTarget
 
+on isLocalQwen4()
+ return modelID is "dsif2012/Qwen4-35B-A3B-Uncensored-oQ4e-mtp"
+end isLocalQwen4
+
+on qwen4Root()
+ return ((current application's NSHomeDirectory()) as text) & "/.local/share/tensorfold-qwen4/"
+end qwen4Root
+
 on isInkling()
  return modelID is "thinkingmachines/Inkling-2-Mini"
 end isInkling
@@ -192,6 +205,11 @@ end isInkling
 -- reads images and always reasons, so it gets --vision and not --no-thinking.
 on serveArguments()
  set args to {"serve", modelID, "--name", item modelIndex of servedNames, "--alias", "local-model", "--host", "127.0.0.1", "--port", "8080", "--context", contextTokens as text, "--parallel", "1", "--no-update-check"}
+ if my isLocalQwen4() then
+  set item 2 of args to (my qwen4Root()) & item modelIndex of servedNames
+  set end of args to "--backend"
+  set end of args to "mlx"
+ end if
  if my isInkling() then
   set end of args to "--vision"
  else
@@ -220,6 +238,7 @@ on addItem(theMenu, theTitle, theAction)
 end addItem
 
 on binaryPath()
+ if my isLocalQwen4() then return (my qwen4Root()) & "venv/bin/tensorfold"
  if my isInkling() then return ((current application's NSHomeDirectory()) as text) & inklingRuntime
  return (((current application's NSBundle's mainBundle())'s resourcePath()) as text) & "/runtime/bin/tensorfold-native"
 end binaryPath
@@ -235,25 +254,59 @@ end launchWorker
 
 on startServer:sender
  if worker is not missing value or adoptedPattern is not "" then return
- if my isInkling() and not ((current application's NSFileManager's defaultManager())'s isExecutableFileAtPath:(my binaryPath())) as boolean then
+ if (not useOMLX) and my isInkling() and not ((current application's NSFileManager's defaultManager())'s isExecutableFileAtPath:(my binaryPath())) as boolean then
   set phase to "Stopped"
   my showMessage("Inkling 2 Mini needs its own TensorFold build", "TensorFold's release cannot load Inkling yet. Build pull request #4337 merged with #4124 in ~/GitHub/TensorFold-inkling with Zig 0.17.0 (zig build native -Dcpu=apple_m1 -Doptimize=ReleaseFast), then start again.")
   my refresh:(missing value)
   return
  end if
  try
-  set phase to "Downloading model"
-  my launchDownload()
+  set localDir to ((current application's NSHomeDirectory()) as text) & "/.omlx/models/" & (lastPathComponent() of (current application's NSString's stringWithString:modelID) as text)
+  set hasLocalOMLX to ((current application's NSFileManager's defaultManager())'s fileExistsAtPath:(localDir & "/config.json")) as boolean
+  if (useOMLX and hasLocalOMLX) or ((not useOMLX) and my isLocalQwen4()) then
+   my startSelectedEngine()
+  else
+   set phase to "Downloading model"
+   my launchDownload()
+  end if
  on error err
   set worker to missing value
   set phase to "Could not start — see log"
   set alertBox to current application's NSAlert's new()
-  alertBox's setMessageText:"TensorFold could not start"
+  alertBox's setMessageText:"AI Toolbar could not start"
   alertBox's setInformativeText:err
   alertBox's runModal()
  end try
  my refresh:(missing value)
 end startServer:
+
+on startSelectedEngine()
+ if useOMLX then
+  set resDir to ((current application's NSBundle's mainBundle())'s resourcePath()) as text
+  set worker to current application's NSTask's new()
+  worker's setLaunchPath:"/bin/bash"
+  worker's setArguments:{resDir & "/serve-omlx.sh", my pinnedTarget(), contextTokens as text}
+  worker's setStandardOutput:logHandle
+  worker's setStandardError:logHandle
+  worker's |launch|()
+ else
+  my launchWorker(my serveArguments())
+ end if
+ set phase to "Running"
+end startSelectedEngine
+
+on selectEngine:sender
+ if benchmarkTask is not missing value or adoptedPattern is not "" then return
+ if worker is not missing value and phase is not "Running" then return
+ set useOMLX to not useOMLX
+ (current application's NSUserDefaults's standardUserDefaults())'s setBool:useOMLX forKey:"useOMLX"
+ if phase is "Running" then
+  set restartPending to true
+  my stopServer:(missing value)
+ else
+  my refresh:(missing value)
+ end if
+end selectEngine:
 
 on togglePause:sender
  if worker is missing value then return
@@ -334,8 +387,12 @@ on refresh:sender
    if phase is "Downloading model" and resultCode is 0 then
     -- TensorFold confirms the files it finds cached before serving them.
     try
-     my launchWorker({"pull", my pinnedTarget()})
-     set phase to "Checking model"
+     if useOMLX then
+      my startSelectedEngine()
+     else
+      my launchWorker({"pull", my pinnedTarget()})
+      set phase to "Checking model"
+     end if
     on error
      set worker to missing value
      set phase to "Check failed — see log"
@@ -344,8 +401,7 @@ on refresh:sender
     set phase to "Download paused — Start resumes it"
    else if phase is "Checking model" and resultCode is 0 then
     try
-     my launchWorker(my serveArguments())
-     set phase to "Running"
+     my startSelectedEngine()
     on error
      set worker to missing value
      set phase to "Start failed — see log"
@@ -391,12 +447,12 @@ on refresh:sender
  set marker to ""
  if paused then set marker to " Ⅱ"
  if progressText is not "" then set marker to marker & " " & (word 1 of progressText) & "%"
- (statusItem's button())'s setTitle:("TF" & marker & " · " & ramText & " GB available")
+ (statusItem's button())'s setTitle:("AI Toolbar" & marker & " · " & ramText & " GB available")
  set dotColor to current application's NSColor's secondaryLabelColor()
  if phase is "Running" then set dotColor to current application's NSColor's systemGreenColor()
  if paused then set dotColor to current application's NSColor's systemOrangeColor()
  if phase is "Updating" or phase is "Downloading model" or phase is "Checking model" then set dotColor to current application's NSColor's systemOrangeColor()
- set statusTitle to (current application's NSMutableAttributedString's alloc())'s initWithString:("● TensorFold — " & labelText)
+ set statusTitle to (current application's NSMutableAttributedString's alloc())'s initWithString:("● AI Toolbar — " & labelText)
  statusTitle's addAttribute:(current application's NSForegroundColorAttributeName) value:(current application's NSColor's labelColor()) range:{location:0, |length|:(statusTitle's |length|())}
  statusTitle's addAttribute:(current application's NSForegroundColorAttributeName) value:dotColor range:{location:0, |length|:1}
  statusLine's setAttributedTitle:statusTitle
@@ -408,6 +464,13 @@ on refresh:sender
    modelOption's setState:0
   end if
  end repeat
+ engineItem's setState:(useOMLX as integer)
+ engineItem's setEnabled:(benchmarkTask is missing value and adoptedPattern is "" and (worker is missing value or phase is "Running"))
+ if useOMLX then
+  startItem's setTitle:"Start oMLX"
+ else
+  startItem's setTitle:"Start TensorFold"
+ end if
  startItem's setEnabled:(worker is missing value and adoptedPattern is "")
  pauseItem's setEnabled:(phase is "Running")
  stopItem's setEnabled:(worker is not missing value or adoptedPattern is not "")
@@ -451,7 +514,7 @@ end statusInfo:
 
 on selectModel:sender
  if worker is not missing value or adoptedPattern is not "" or benchmarkTask is not missing value then
-  my showMessage("Stop TensorFold before changing models", "Choose Stop and release RAM, then select the model you want to use.")
+  my showMessage("Stop the server before changing models", "Choose Stop and release RAM, then select the model you want to use.")
   return
  end if
  set selectedIndex to sender's tag() as integer

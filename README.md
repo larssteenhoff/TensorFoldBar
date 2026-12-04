@@ -1,10 +1,12 @@
-# TensorFold Bar
+# AI Toolbar
 
-A macOS menu bar controller for [TensorFold](https://github.com/ashhart/TensorFold) on Apple Silicon.
+A macOS menu bar controller for [TensorFold](https://github.com/ashhart/TensorFold) and oMLX on Apple Silicon.
 
-![TensorFold Bar menu with server controls and available RAM](screenshot.png)
+![AI Toolbar menu with server controls and available RAM](screenshot.png)
 
 ## Install
+
+The current source builds AI Toolbar. The earlier prebuilt release and Harness installer use the name TensorFold Bar.
 
 On an Apple Silicon Mac, install the [latest release](https://github.com/larssteenhoff/TensorFoldBar/releases/latest) from Terminal:
 
@@ -22,19 +24,20 @@ Run it again to update. The app is ad hoc signed, not notarized by Apple: files 
 curl -fsSL https://github.com/larssteenhoff/deepseek-harness/releases/latest/download/install-mac.sh | bash
 ```
 
-Whenever the server starts, the model changes or the context changes, TensorFold Bar updates the TensorFold model entry in Harness's desktop and headless profiles (`~/.dsh/profiles/{desktop,headless}/cordis.patch.yml`) with `harness-sync.sh`: the model's name, the served context window and whether it reads images. A profile without the TensorFold provider gets it, pointing at `http://127.0.0.1:8080/v1` with model `local-model`; the first change keeps a `.bak` copy. Restart Harness to pick up a change.
+Whenever the server starts, the model changes or the context changes, AI Toolbar updates the TensorFold model entry in Harness's desktop and headless profiles (`~/.dsh/profiles/{desktop,headless}/cordis.patch.yml`) with `harness-sync.sh`: the model's name, the served context window and whether it reads images. A profile without the TensorFold provider gets it, pointing at `http://127.0.0.1:8080/v1` with model `local-model`; the first change keeps a `.bak` copy. Restart Harness to pick up a change.
 
 ## Controls
 
-Opening TensorFold Bar automatically starts the saved model: it checks/downloads the checkpoint, then starts the local server. Pause, Stop, and manual Start remain available in the menu. Opening the app with a newly selected model can start a large download if its weights are not cached.
+Opening AI Toolbar automatically starts the saved model: it checks/downloads the checkpoint, then starts the local server. Pause, Stop, and manual Start remain available in the menu. Opening the app with a newly selected model can start a large download if its weights are not cached.
 
+- **Use oMLX** switches the selected model to the installed oMLX runtime. Switching a running server restarts it.
 - Model: choose a checkpoint from the submenu. Stop the server before switching; the selected repository is remembered.
 - Context: choose the server's context window, 4K to 1M tokens. A coding agent such as DeepSeek Harness needs more than 16K: its system prompt and tools alone take about 11K. Only windows the selected model declares (its `max_position_embeddings`) are listed: 256K for the Qwen models, 1M for GLM-5.3 Flash and Inkling 2 Mini. Choosing a new window restarts a running server; switching to a model with a shorter limit lowers the setting to fit. The choice is remembered and passed to Harness (see [Use with Harness](#use-with-harness)). Longer windows take more memory for the KV cache and slow long prompts.
 - Start: download the selected checkpoint, have TensorFold check it, then launch its local server. Qwen3.5 2B and Inkling 2 Mini are revision-pinned; other models use their repository's current default revision. Large models can require over 100 GB of downloads and substantial loading time.
 - Pause / Resume: suspend or resume the server process. Pausing retains model memory and pauses requests.
 - Stop: terminate the server and release its memory, or stop a download in progress.
 - Download progress: while a checkpoint downloads, the menu bar shows its percentage and the status row shows downloaded and total GiB.
-- Menu bar: shows `TF · <RAM> GB available` at a fixed width, adding a pause mark while paused and the percentage while a model downloads.
+- Menu bar: shows `AI Toolbar · <RAM> GB available` at a fixed width, adding a pause mark while paused and the percentage while a model downloads.
 - Available RAM: estimated reclaimable memory (free + inactive + speculative pages), refreshed every three seconds. This is an estimate, not Activity Monitor's memory pressure metric.
 - Update TensorFold to latest: available when stopped; fetch the latest upstream Apple Silicon release, verify its published SHA-256 checksum, and replace the bundled engine.
 - Copy API URL and Show log.
@@ -47,7 +50,7 @@ Logs: `~/Library/Logs/TensorFoldBar.log`.
 
 `download.sh` fetches checkpoints into the standard Hugging Face cache (`~/.cache/huggingface/hub`, or `HF_HUB_CACHE`/`HF_HOME`). Each file is split into 64 MiB pieces fetched 16 at a time with HTTP range requests; a piece keeps every byte written, so Stop, Quit, a crash, or a restart of the Mac loses nothing, and the next Start requests only the missing bytes. A finished file is joined and checked against the hub's size and SHA-256 before it is put in place, after which `tensorfold pull` confirms the cached files and the server starts. `HF_TOKEN`, or the token saved by `hf auth login`, is sent for gated repositories.
 
-TensorFold's own `pull` keeps only finished files when it is stopped, so the app no longer uses it to download. If TensorFold Bar opens while a download started by an earlier copy is still running, it shows that download's progress instead of starting a second one, and asks before stopping a `tensorfold pull`.
+TensorFold's own `pull` keeps only finished files when it is stopped, so the app no longer uses it to download. If AI Toolbar opens while a download started by an earlier copy is still running, it shows that download's progress instead of starting a second one, and asks before stopping a `tensorfold pull`.
 
 ## Model choices
 
@@ -59,9 +62,12 @@ TensorFold's own `pull` keeps only finished files when it is stopped, so the app
 | Qwen3.8 Flash Next, 6-bit | `TensorFold/Qwen3.8-Flash-Next-MLX-6bit-MTP` | Native Metal, M5 Ultra checked upstream |
 | GLM-5.3 Flash, 4-bit | `TensorFold/GLM-5.3-Flash-MLX-4bit-MTP` | Experimental on a single Mac; upstream qualifies two M5 Ultras |
 | Inkling 2 Mini, vision | `thinkingmachines/Inkling-2-Mini` | Experimental, pinned revision; reads images; needs its own TensorFold build (below) |
+| Qwen4 35B-A3B, Uncensored oQ4e MTP | `dsif2012/Qwen4-35B-A3B-Uncensored-oQ4e-mtp` | oMLX or the separately installed TensorFold 0.6.6 MLX runtime |
 | DeepSeek Flash | Informational menu entry | Native release does not yet serve DeepSeek; the old Python 0.6.6 recipe uses a different engine |
 
 Every model serves at the same API URL under its own id (for example `qwen3.8-flash-next`), with `local-model` as an alias, with the context chosen in the Context menu (default 64K), one stream, and thinking off. Inkling 2 Mini (experimental) also reads images (`--vision`) and keeps its reasoning on; it runs on a TensorFold built from pull requests #4337 and #4124 in `~/GitHub/TensorFold-inkling`, because the bundled runtime cannot load it. The benchmark uses this alias as well. Model choices do not automatically download optional external drafters. Default TensorFold memory admission limits are preserved; choosing a larger model does not override them. GLM's single-Mac path may refuse to load and has not been validated by this app.
+
+For Qwen4 with **Use oMLX** selected, install oMLX in your Applications folder. The toolbar uses the copy in `~/.omlx/models/Qwen4-35B-A3B-Uncensored-oQ4e-mtp` if present or downloads the pinned checkpoint to the Hugging Face cache. Its server listens on port 8080 and accepts `local-model`. The toolbar stores its oMLX settings separately and enables MTP for this checkpoint. The TensorFold option for Qwen4 uses a separately prepared `~/.local/share/tensorfold-qwen4/venv/bin/tensorfold` and sibling model folder with Qwen’s compatible tokenizer and legacy model-family name.
 
 Support references: [upstream supported models](https://github.com/ashhart/TensorFold/blob/main/docs/supported-models.md), [Mac runbook](https://github.com/ashhart/TensorFold/blob/main/RUNBOOK.md), and [DeepSeek recipe and engine distinction](https://github.com/ashhart/TensorFold/blob/main/docs/recipes/deepseek-v4-flash.md). These are the documented limits when the picker was added, not a guarantee for future releases.
 
@@ -71,7 +77,7 @@ Requires an Apple Silicon Mac, macOS Cocoa/AppleScript support, and the system R
 
 ```bash
 bash build.sh
-open "dist/TensorFold Bar.app"
+open "dist/AI Toolbar.app"
 ```
 
 Building downloads the latest TensorFold runtime from its upstream GitHub release. To bundle an already extracted runtime instead:
