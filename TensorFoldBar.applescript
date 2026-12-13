@@ -6,7 +6,8 @@ property parent : class "NSObject"
 property statusItem : missing value
 property statusLine : missing value
 property useOMLX : false
-property engineItem : missing value
+property omlxItem : missing value
+property tensorFoldItem : missing value
 property startItem : missing value
 property pauseItem : missing value
 property stopItem : missing value
@@ -71,6 +72,7 @@ on run
  set statusItem to (current application's NSStatusBar's systemStatusBar())'s statusItemWithLength:((width of titleSize) + 16)
  (statusItem's button())'s setFont:barFont
  set mainMenu to (current application's NSMenu's alloc())'s initWithTitle:"AI Toolbar"
+ mainMenu's setAutoenablesItems:false
  set statusLine to my addItem(mainMenu, "AI Toolbar — Stopped", "statusInfo:")
  set savedModel to (current application's NSUserDefaults's standardUserDefaults())'s stringForKey:"selectedModelRepo"
  if savedModel is not missing value then
@@ -88,10 +90,11 @@ on run
   modelOption's setTag:i
   set end of modelOptions to modelOption
  end repeat
- modelMenu's addItem:(current application's NSMenuItem's separatorItem())
- my addItem(modelMenu, "DeepSeek Flash — unavailable in native runtime…", "deepSeekInfo:")
  modelItem's setSubmenu:modelMenu
- set engineItem to my addItem(mainMenu, "Use oMLX", "selectEngine:")
+ set omlxItem to my addItem(mainMenu, "oMLX", "selectEngine:")
+ omlxItem's setTag:1
+ set tensorFoldItem to my addItem(mainMenu, "TensorFold", "selectEngine:")
+ tensorFoldItem's setTag:0
  set savedContext to (current application's NSUserDefaults's standardUserDefaults())'s integerForKey:"contextTokens"
  if (savedContext as integer) is in contextChoices then set contextTokens to savedContext as integer
  my fitContextToModel()
@@ -106,7 +109,7 @@ on run
  end repeat
  contextItem's setSubmenu:contextMenu
  mainMenu's addItem:(current application's NSMenuItem's separatorItem())
- set startItem to my addItem(mainMenu, "Start TensorFold", "startServer:")
+ set startItem to my addItem(mainMenu, "Start " & my engineName(), "startServer:")
  set pauseItem to my addItem(mainMenu, "Pause", "togglePause:")
  set stopItem to my addItem(mainMenu, "Stop and release RAM", "stopServer:")
  mainMenu's addItem:(current application's NSMenuItem's separatorItem())
@@ -305,11 +308,36 @@ on startSelectedEngine()
  set phase to "Running"
 end startSelectedEngine
 
+on engineName()
+ if useOMLX then return "oMLX"
+ return "TensorFold"
+end engineName
+
+on refreshEngineMenu()
+ set engine to my engineName()
+ startItem's setTitle:("Start " & engine)
+ stopItem's setTitle:("Stop " & engine & " and release RAM")
+ if paused then
+  pauseItem's setTitle:("Resume " & engine)
+ else
+  pauseItem's setTitle:("Pause " & engine)
+ end if
+ omlxItem's setState:(useOMLX as integer)
+ tensorFoldItem's setState:((not useOMLX) as integer)
+ updateItem's setHidden:(useOMLX or my isLocalQwen4() or my isInkling())
+end refreshEngineMenu
+
 on selectEngine:sender
  if benchmarkTask is not missing value or adoptedPattern is not "" then return
  if worker is not missing value and phase is not "Running" then return
- set useOMLX to not useOMLX
+ set selectedOMLX to (sender's tag() as integer) is 1
+ if selectedOMLX is useOMLX then return
+ set useOMLX to selectedOMLX
+ my refreshEngineMenu()
+ my hideBenchmarkResults()
+ set benchmarkButtonTitle to "Run benchmark"
  (current application's NSUserDefaults's standardUserDefaults())'s setBool:useOMLX forKey:"useOMLX"
+ my syncHarness()
  if phase is "Running" then
   set restartPending to true
   my stopServer:(missing value)
@@ -364,6 +392,7 @@ on stopServer:sender
 end stopServer:
 
 on refresh:sender
+ my refreshEngineMenu()
  if benchmarkTask is not missing value then
   if not ((benchmarkTask's isRunning()) as boolean) then
    if ((benchmarkTask's terminationStatus()) as integer) is 0 then
@@ -462,7 +491,7 @@ on refresh:sender
  if phase is "Running" then set dotColor to current application's NSColor's systemGreenColor()
  if paused then set dotColor to current application's NSColor's systemOrangeColor()
  if phase is "Updating" or phase is "Downloading model" or phase is "Checking model" then set dotColor to current application's NSColor's systemOrangeColor()
- set statusTitle to (current application's NSMutableAttributedString's alloc())'s initWithString:("● AI Toolbar — " & labelText)
+ set statusTitle to (current application's NSMutableAttributedString's alloc())'s initWithString:("● " & my engineName() & " — " & labelText & " · " & item modelIndex of modelNames)
  statusTitle's addAttribute:(current application's NSForegroundColorAttributeName) value:(current application's NSColor's labelColor()) range:{location:0, |length|:(statusTitle's |length|())}
  statusTitle's addAttribute:(current application's NSForegroundColorAttributeName) value:dotColor range:{location:0, |length|:1}
  statusLine's setAttributedTitle:statusTitle
@@ -474,13 +503,9 @@ on refresh:sender
    modelOption's setState:0
   end if
  end repeat
- engineItem's setState:(useOMLX as integer)
- engineItem's setEnabled:(benchmarkTask is missing value and adoptedPattern is "" and (worker is missing value or phase is "Running"))
- if useOMLX then
-  startItem's setTitle:"Start oMLX"
- else
-  startItem's setTitle:"Start TensorFold"
- end if
+ set canSelectEngine to (benchmarkTask is missing value and adoptedPattern is "" and (worker is missing value or phase is "Running"))
+ omlxItem's setEnabled:canSelectEngine
+ tensorFoldItem's setEnabled:canSelectEngine
  startItem's setEnabled:(worker is missing value and adoptedPattern is "")
  pauseItem's setEnabled:(phase is "Running")
  stopItem's setEnabled:(worker is not missing value or adoptedPattern is not "")
@@ -511,11 +536,6 @@ on refresh:sender
   benchmarkItem's setTitle:benchmarkButtonTitle
  end if
  if benchmarkTask is not missing value then pauseItem's setEnabled:false
- if paused then
-  pauseItem's setTitle:"Resume"
- else
-  pauseItem's setTitle:"Pause"
- end if
 end refresh:
 
 on statusInfo:sender
@@ -524,7 +544,7 @@ end statusInfo:
 
 on selectModel:sender
  if worker is not missing value or adoptedPattern is not "" or benchmarkTask is not missing value then
-  my showMessage("Stop the server before changing models", "Choose Stop and release RAM, then select the model you want to use.")
+  my showMessage("Stop the server before changing models", "Stop the current server, then select the model you want to use.")
   return
  end if
  set selectedIndex to sender's tag() as integer
@@ -540,10 +560,6 @@ on selectModel:sender
  my refresh:(missing value)
 end selectModel:
 
-on deepSeekInfo:sender
- my showMessage("DeepSeek Flash is not available in this runtime", "TensorFold's native release does not yet serve DeepSeek checkpoints. Its older Python 0.6.6 engine has a separate DeepSeek-V4 Flash recipe. Updating model weights cannot add the missing engine support. Choose Qwen3.8 or the experimental GLM option here.")
-end deepSeekInfo:
-
 on showMessage(theTitle, theMessage)
  set alertBox to current application's NSAlert's new()
  alertBox's setMessageText:theTitle
@@ -557,7 +573,7 @@ on runBenchmark:sender
  set benchmarkButtonTitle to "Run benchmark"
  set resourceDir to ((current application's NSBundle's mainBundle())'s resourcePath()) as text
  try
-  set benchmarkLabel to (item modelIndex of modelNames) & ", " & my contextLabel(contextTokens)
+  set benchmarkLabel to my engineName() & ", " & (item modelIndex of modelNames) & ", " & my contextLabel(contextTokens)
   set benchmarkTask to current application's NSTask's new()
   benchmarkTask's setLaunchPath:"/usr/bin/ruby"
   benchmarkTask's setArguments:{resourceDir & "/benchmark.rb", benchmarkPath, benchmarkTokens as text}
@@ -606,6 +622,8 @@ end fitContextToModel
 on setContextTokens:sender
  set chosen to sender's tag() as integer
  if chosen is contextTokens then return
+ my hideBenchmarkResults()
+ set benchmarkButtonTitle to "Run benchmark"
  set contextTokens to chosen
  (current application's NSUserDefaults's standardUserDefaults())'s setInteger:contextTokens forKey:"contextTokens"
  my syncHarness()
