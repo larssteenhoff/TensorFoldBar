@@ -204,7 +204,7 @@ end isInkling
 -- What `serve` runs with: the model under its own id, with `local-model` as an alias. Inkling
 -- reads images and always reasons, so it gets --vision and not --no-thinking.
 on serveArguments()
- set args to {"serve", modelID, "--name", item modelIndex of servedNames, "--alias", "local-model", "--host", "127.0.0.1", "--port", "8080", "--context", contextTokens as text, "--parallel", "1", "--no-update-check"}
+ set args to {"serve", modelID, "--name", item modelIndex of servedNames, "--alias", "local-model", "--host", "127.0.0.1", "--port", "8080", "--context", contextTokens as text, "--parallel", "8", "--no-update-check"}
  if my isLocalQwen4() then
   set item 2 of args to (my qwen4Root()) & item modelIndex of servedNames
   set end of args to "--backend"

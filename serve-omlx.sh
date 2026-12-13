@@ -44,4 +44,4 @@ trap 'rm -f "$tmp"' EXIT
  (if $qwen then {trust_remote_code:true,mtp_enabled:true} else {} end) +
  {model_alias:"local-model",max_context_window:$ctx,is_pinned:true})}}' > "$tmp"
 mv "$tmp" "$base/model_settings.json"
-exec "$cli" serve --base-path "$base" --model-dir "$base/models" --no-hf-cache --host 127.0.0.1 --port 8080 --max-concurrent-requests 1
+exec "$cli" serve --base-path "$base" --model-dir "$base/models" --no-hf-cache --host 127.0.0.1 --port 8080 --max-concurrent-requests 8
