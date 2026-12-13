@@ -44,6 +44,10 @@ property benchmarkPath : ""
 property benchmarkButtonTitle : "Run benchmark"
 property benchmarkTokens : 64
 property contextTokens : 65536
+property outputLimit : 16384
+property outputChoices : {1024, 2048, 4096, 8192, 16384, 32768, 65536}
+property outputItem : missing value
+property outputOptions : {}
 property contextChoices : {4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576}
 -- Longest context each entry of modelRepos declares (config.json max_position_embeddings).
 property modelMaxContext : {262144, 262144, 262144, 262144, 1048576, 1048576, 1048576}
@@ -97,6 +101,8 @@ on run
  tensorFoldItem's setTag:0
  set savedContext to (current application's NSUserDefaults's standardUserDefaults())'s integerForKey:"contextTokens"
  if (savedContext as integer) is in contextChoices then set contextTokens to savedContext as integer
+ set savedOutput to (current application's NSUserDefaults's standardUserDefaults())'s integerForKey:"harnessOutputLimit"
+ if (savedOutput as integer) is in outputChoices then set outputLimit to savedOutput as integer
  my fitContextToModel()
  my syncHarness()
  set contextItem to my addItem(mainMenu, "Context: " & my contextLabel(contextTokens), "statusInfo:")
@@ -108,6 +114,15 @@ on run
   set end of contextOptions to optionItem
  end repeat
  contextItem's setSubmenu:contextMenu
+ set outputItem to my addItem(mainMenu, "Harness reply limit", "statusInfo:")
+ set outputMenu to (current application's NSMenu's alloc())'s initWithTitle:"Harness reply limit"
+ set outputOptions to {}
+ repeat with choice in outputChoices
+  set optionItem to my addItem(outputMenu, (choice as text) & " tokens", "setOutputLimit:")
+  optionItem's setTag:(choice as integer)
+  set end of outputOptions to optionItem
+ end repeat
+ outputItem's setSubmenu:outputMenu
  mainMenu's addItem:(current application's NSMenuItem's separatorItem())
  set startItem to my addItem(mainMenu, "Start " & my engineName(), "startServer:")
  set pauseItem to my addItem(mainMenu, "Pause", "togglePause:")
@@ -116,7 +131,7 @@ on run
  set benchmarkItem to my addItem(mainMenu, "Run benchmark", "runBenchmark:")
  set savedTokenCount to (current application's NSUserDefaults's standardUserDefaults())'s integerForKey:"benchmarkTokens"
  if (savedTokenCount as integer) is in {32, 64, 128, 256, 512, 1024, 2048, 4096} then set benchmarkTokens to savedTokenCount as integer
- set tokenSizeItem to my addItem(mainMenu, "Output tokens: " & benchmarkTokens, "statusInfo:")
+ set tokenSizeItem to my addItem(mainMenu, "Benchmark output tokens: " & benchmarkTokens, "statusInfo:")
  set tokenMenu to (current application's NSMenu's alloc())'s initWithTitle:"Output tokens"
  set tokenSizeOptions to {}
  repeat with tokenCount in {32, 64, 128, 256, 512, 1024, 2048, 4096}
@@ -520,7 +535,14 @@ on refresh:sender
    optionItem's setState:0
   end if
  end repeat
- tokenSizeItem's setTitle:("Output tokens: " & benchmarkTokens)
+ set effectiveLimit to my effectiveOutputLimit()
+ outputItem's setTitle:("Harness reply limit: " & effectiveLimit & " tokens")
+ repeat with optionItem in outputOptions
+  set candidate to optionItem's tag() as integer
+  optionItem's setHidden:(candidate ≥ contextTokens)
+  optionItem's setState:((candidate is effectiveLimit) as integer)
+ end repeat
+ tokenSizeItem's setTitle:("Benchmark output tokens: " & benchmarkTokens)
  tokenSizeItem's setEnabled:(benchmarkTask is missing value)
  repeat with optionItem in tokenSizeOptions
   if (optionItem's tag() as integer) is benchmarkTokens then
@@ -638,13 +660,26 @@ end setContextTokens:
 -- Point DeepSeek Harness at the served model: its desktop profile (the app) and its headless profile
 -- (dsh run by other programs, such as Lucia Engine's AI Assistant) get the model's name, the served
 -- window (so compaction plans fit) and whether it reads images (harness-sync.sh).
+on effectiveOutputLimit()
+ -- Reserve room for the prompt when a smaller context is selected.
+ if outputLimit < contextTokens then return outputLimit
+ return contextTokens div 2
+end effectiveOutputLimit
+
+on setOutputLimit:sender
+ set outputLimit to sender's tag() as integer
+ (current application's NSUserDefaults's standardUserDefaults())'s setInteger:outputLimit forKey:"harnessOutputLimit"
+ my syncHarness()
+ my refresh:(missing value)
+end setOutputLimit:
+
 on syncHarness()
  set syncScript to (((current application's NSBundle's mainBundle())'s resourcePath()) as text) & "/harness-sync.sh"
  set inputs to "text"
  if my isInkling() or (useOMLX and my isLocalQwen4()) then set inputs to "text,image"
  repeat with profileName in {"desktop", "headless"}
   set patchPath to ((current application's NSHomeDirectory()) as text) & "/.dsh/profiles/" & profileName & "/cordis.patch.yml"
-  my shellOutput("/bin/bash " & quoted form of syncScript & " " & quoted form of patchPath & " " & quoted form of (item modelIndex of modelNames) & " " & contextTokens & " " & inputs & " >> " & quoted form of logPath & " 2>&1")
+  my shellOutput("/bin/bash " & quoted form of syncScript & " " & quoted form of patchPath & " " & quoted form of (item modelIndex of modelNames) & " " & contextTokens & " " & inputs & " " & my effectiveOutputLimit() & " >> " & quoted form of logPath & " 2>&1")
  end repeat
 end syncHarness
 
