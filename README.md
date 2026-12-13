@@ -30,7 +30,7 @@ Whenever the server starts, the model changes or the context changes, AI Toolbar
 
 Opening AI Toolbar automatically starts the saved model: it checks/downloads the checkpoint, then starts the local server. Pause, Stop, and manual Start remain available in the menu. Opening the app with a newly selected model can start a large download if its weights are not cached.
 
-- **Use oMLX** switches the selected model to the installed oMLX runtime. Switching a running server restarts it.
+- Choose **oMLX** or **TensorFold** in the toolbar menu. A checkmark shows the selected engine. The toolbar serves its own localhost endpoint on port 8080 with the `local-model` alias and selected context. Switching a running server restarts it.
 - Model: choose a checkpoint from the submenu. Stop the server before switching; the selected repository is remembered.
 - Context: choose the server's context window, 4K to 1M tokens. A coding agent such as DeepSeek Harness needs more than 16K: its system prompt and tools alone take about 11K. Only windows the selected model declares (its `max_position_embeddings`) are listed: 256K for the Qwen models, 1M for GLM-5.3 Flash and Inkling 2 Mini. Choosing a new window restarts a running server; switching to a model with a shorter limit lowers the setting to fit. The choice is remembered and passed to Harness (see [Use with Harness](#use-with-harness)). Longer windows take more memory for the KV cache and slow long prompts.
 - Start: download the selected checkpoint, have TensorFold check it, then launch its local server. Qwen3.5 2B and Inkling 2 Mini are revision-pinned; other models use their repository's current default revision. Large models can require over 100 GB of downloads and substantial loading time.
@@ -39,9 +39,9 @@ Opening AI Toolbar automatically starts the saved model: it checks/downloads the
 - Download progress: while a checkpoint downloads, the menu bar shows its percentage and the status row shows downloaded and total GiB.
 - Menu bar: shows `AI Toolbar · <RAM> GB available` at a fixed width, adding a pause mark while paused and the percentage while a model downloads.
 - Available RAM: estimated reclaimable memory (free + inactive + speculative pages), refreshed every three seconds. This is an estimate, not Activity Monitor's memory pressure metric.
-- Update TensorFold to latest: available when stopped; fetch the latest upstream Apple Silicon release, verify its published SHA-256 checksum, and replace the bundled engine.
+- Update TensorFold to latest: available when stopped with a model that uses the standard TensorFold runtime; fetch the latest upstream Apple Silicon release, verify its published SHA-256 checksum, and replace the bundled engine.
 - Copy API URL and Show log.
-- Benchmark: sends one local request for up to the selected output token limit. Choose 32–4,096 tokens from the Output tokens submenu (default: 64); the choice is remembered. While measuring, the menu says “Benchmark running…”; result rows appear only after successful completion. It measures the model the server has loaded (`local-model`), and the first result row names that model and the context window, for example “Benchmark (Qwen3.8 Flash Next · 6-bit, 64K)”. Results include overall output tokens/second, elapsed seconds, prefill speed, and time to first token. Prefill and first-token times come from TensorFold's per-response `tensorfold.prefill_seconds` and `tensorfold.time_to_first_token` fields. Prefill speed uses uncached prompt tokens; fully cached prompts are labeled, and missing timing/count fields show unavailable. Overall speed includes prompt processing and generation. This is an end-to-end measurement; cached prompts affect results. Results stay local. Stop or Quit cancels the benchmark.
+- Benchmark: sends one local request for up to the selected output token limit. Choose 32–4,096 tokens from the Output tokens submenu (default: 64); the choice is remembered. While measuring, the menu says “Benchmark running…”; result rows appear only after successful completion. It measures the model the server has loaded (`local-model`), and the first result row names the engine, model, and context window, for example “Benchmark (TensorFold, Qwen3.8 Flash Next · 6-bit, 64K)”. Results include overall output tokens/second, elapsed seconds, prefill speed, and time to first token. Prefill and first-token times come from TensorFold's per-response `tensorfold.prefill_seconds` and `tensorfold.time_to_first_token` fields. Prefill speed uses uncached prompt tokens; fully cached prompts are labeled, and missing timing/count fields show unavailable. Overall speed includes prompt processing and generation. This is an end-to-end measurement; cached prompts affect results. Results stay local. Stop or Quit cancels the benchmark.
 
 API URL: `http://127.0.0.1:8080/v1`; model name: the served id, or `local-model`.
 Logs: `~/Library/Logs/TensorFoldBar.log`.
@@ -52,6 +52,16 @@ Logs: `~/Library/Logs/TensorFoldBar.log`.
 
 TensorFold's own `pull` keeps only finished files when it is stopped, so the app no longer uses it to download. If AI Toolbar opens while a download started by an earlier copy is still running, it shows that download's progress instead of starting a second one, and asks before stopping a `tensorfold pull`.
 
+## Video generation
+
+`video-gen.sh` generates image-to-video clips with [Wan2.2 I2V-A14B, 8-bit MLX](https://huggingface.co/Anes1032/Wan2.2-I2V-A14B-mlx-q8) through [mlx-video](https://github.com/Blaizzy/mlx-video), from a persistent venv in `~/.local/share/mlxvideo-venv`. It stops the toolbar server first: measured on an M5 Ultra, denoising runs at 42 s/step alone and 184 s/step while the server holds Metal's wired budget, so the two do not run at once. The script relaunches the app afterwards, whose launch starts the server again; `--keep-stopped` leaves it stopped.
+
+```bash
+video-gen.sh --image photo.png --prompt "Mist drifts over a mountain lake at golden hour"
+```
+
+Options: `--frames` (default 33, a multiple of 4 plus 1), `--steps` (default 10), `--width` and `--height` (default 1280×704), `--seed` (default 42), `--output` (default `wan-output.mp4` in the current directory), `--model-dir` (default: the cached q8 checkpoint in the Hugging Face cache), `--keep-stopped`. This is the video path; the chat server for oMLX is `serve-omlx.sh`, and both read the same Hugging Face cache.
+
 ## Model choices
 
 | Menu choice | Checkpoint | Scope |
@@ -61,13 +71,11 @@ TensorFold's own `pull` keeps only finished files when it is stopped, so the app
 | Qwen3.8 Flash Next, 4-bit | `TensorFold/Qwen3.8-Flash-Next-MLX-4bit-MTP` | Native Metal, includes MTP |
 | Qwen3.8 Flash Next, 6-bit | `TensorFold/Qwen3.8-Flash-Next-MLX-6bit-MTP` | Native Metal, M5 Ultra checked upstream |
 | GLM-5.3 Flash, 4-bit | `TensorFold/GLM-5.3-Flash-MLX-4bit-MTP` | Experimental on a single Mac; upstream qualifies two M5 Ultras |
-| Inkling 2 Mini, vision | `thinkingmachines/Inkling-2-Mini` | Experimental, pinned revision; reads images; needs its own TensorFold build (below) |
 | Qwen4 35B-A3B, Uncensored oQ4e MTP | `dsif2012/Qwen4-35B-A3B-Uncensored-oQ4e-mtp` | oMLX or the separately installed TensorFold 0.6.6 MLX runtime |
-| DeepSeek Flash | Informational menu entry | Native release does not yet serve DeepSeek; the old Python 0.6.6 recipe uses a different engine |
 
 Every model serves at the same API URL under its own id (for example `qwen3.8-flash-next`), with `local-model` as an alias, with the context chosen in the Context menu (default 64K), one stream, and thinking off. Inkling 2 Mini (experimental) also reads images (`--vision`) and keeps its reasoning on; it runs on a TensorFold built from pull requests #4337 and #4124 in `~/GitHub/TensorFold-inkling`, because the bundled runtime cannot load it. The benchmark uses this alias as well. Model choices do not automatically download optional external drafters. Default TensorFold memory admission limits are preserved; choosing a larger model does not override them. GLM's single-Mac path may refuse to load and has not been validated by this app.
 
-For Qwen4 with **Use oMLX** selected, install oMLX in your Applications folder. The toolbar uses the copy in `~/.omlx/models/Qwen4-35B-A3B-Uncensored-oQ4e-mtp` if present or downloads the pinned checkpoint to the Hugging Face cache. Its server listens on port 8080 and accepts `local-model`. The toolbar stores its oMLX settings separately and enables MTP for this checkpoint. The TensorFold option for Qwen4 uses a separately prepared `~/.local/share/tensorfold-qwen4/venv/bin/tensorfold` and sibling model folder with Qwen’s compatible tokenizer and legacy model-family name.
+For Qwen4 with **oMLX** selected, install oMLX in your Applications folder. The toolbar uses the copy in `~/.omlx/models/Qwen4-35B-A3B-Uncensored-oQ4e-mtp` if present or downloads the pinned checkpoint to the Hugging Face cache. Its server listens on port 8080 and accepts `local-model`. The toolbar's `serve-omlx.sh` stores its oMLX settings separately and enables MTP for this checkpoint. The TensorFold option for Qwen4 uses a separately prepared `~/.local/share/tensorfold-qwen4/venv/bin/tensorfold` and sibling model folder with Qwen’s compatible tokenizer and legacy model-family name.
 
 Support references: [upstream supported models](https://github.com/ashhart/TensorFold/blob/main/docs/supported-models.md), [Mac runbook](https://github.com/ashhart/TensorFold/blob/main/RUNBOOK.md), and [DeepSeek recipe and engine distinction](https://github.com/ashhart/TensorFold/blob/main/docs/recipes/deepseek-v4-flash.md). These are the documented limits when the picker was added, not a guarantee for future releases.
 
@@ -86,7 +94,7 @@ Building downloads the latest TensorFold runtime from its upstream GitHub releas
 TENSORFOLD_RUNTIME="/absolute/path/to/tensorfold-1.3.4-macos-arm64" bash build.sh
 ```
 
-Move the resulting app to a writable location. Updates modify its bundled runtime; managed or read-only installations may prevent updates. The build uses local ad hoc signing, not Apple notarization.
+Engine updates are installed in `~/Library/Application Support/TensorFold Bar/runtime`. The toolbar uses the installed update when available and otherwise uses the bundled engine. The app bundle is read-only during updates. The build uses local ad hoc signing, not Apple notarization.
 
 ## Status
 
