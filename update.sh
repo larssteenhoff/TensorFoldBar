@@ -25,10 +25,31 @@ tar -xzf "$scratch/$archive" -C "$scratch/unpack"
 engine="$scratch/unpack/${archive%.tar.gz}"
 test -x "$engine/bin/tensorfold-native"
 "$engine/bin/tensorfold-native" --version
-# Stage beside the original so replacement is on the same filesystem.
-test ! -e "$runtime.new"
-ditto "$engine" "$runtime.new"
-if ! mv "$runtime" "$runtime.previous"; then rm -rf "$runtime.new"; exit 1; fi
-if ! mv "$runtime.new" "$runtime"; then mv "$runtime.previous" "$runtime"; exit 1; fi
+# Stage on the destination filesystem, then publish only the verified runtime.
+mkdir -p "$(dirname "$runtime")"
+exec 9>"$runtime.lock"
+if ! /usr/bin/lockf -t 0 9; then
+  echo 'Another TensorFold update is installing.'
+  exit 1
+fi
+stage=$(mktemp -d "$runtime.new.XXXXXX")
+trap 'rm -rf "$scratch" "$stage"' EXIT
+ditto "$engine" "$stage"
+if [[ -e "$runtime.previous" ]]; then
+  if [[ -e "$runtime" ]]; then
+    rm -rf "$runtime.previous"
+  else
+    mv "$runtime.previous" "$runtime"
+  fi
+fi
+if [[ -e "$runtime" ]]; then
+  mv "$runtime" "$runtime.previous"
+fi
+if ! mv "$stage" "$runtime"; then
+  if [[ -e "$runtime.previous" ]]; then
+    mv "$runtime.previous" "$runtime"
+  fi
+  exit 1
+fi
 rm -rf "$runtime.previous"
 echo 'TensorFold update complete. Click Start TensorFold.'
