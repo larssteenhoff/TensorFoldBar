@@ -44,4 +44,13 @@ trap 'rm -f "$tmp"' EXIT
  (if $qwen then {trust_remote_code:true,mtp_enabled:true} else {} end) +
  {model_alias:"local-model",max_context_window:$ctx,is_pinned:true})}}' > "$tmp"
 mv "$tmp" "$base/model_settings.json"
+# A server the app just replaced may still hold :8080; wait for the listener to
+# leave instead of failing the start on the race.
+port_free=false
+for attempt in $(seq 10); do
+ lsof -ti :8080 -sTCP:LISTEN >/dev/null 2>&1 || { port_free=true; break; }
+ if [[ "$attempt" == 1 ]]; then echo "Port 8080 is busy; waiting for the previous server to leave." >&2; fi
+ sleep 3
+done
+$port_free || echo "Port 8080 is still busy after 30s." >&2
 exec "$cli" serve --base-path "$base" --model-dir "$base/models" --no-hf-cache --host 127.0.0.1 --port 8080 --max-concurrent-requests 8
