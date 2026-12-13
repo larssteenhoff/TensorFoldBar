@@ -613,7 +613,7 @@ end setContextTokens:
 on syncHarness()
  set syncScript to (((current application's NSBundle's mainBundle())'s resourcePath()) as text) & "/harness-sync.sh"
  set inputs to "text"
- if my isInkling() then set inputs to "text,image"
+ if my isInkling() or (useOMLX and my isLocalQwen4()) then set inputs to "text,image"
  repeat with profileName in {"desktop", "headless"}
   set patchPath to ((current application's NSHomeDirectory()) as text) & "/.dsh/profiles/" & profileName & "/cordis.patch.yml"
   my shellOutput("/bin/bash " & quoted form of syncScript & " " & quoted form of patchPath & " " & quoted form of (item modelIndex of modelNames) & " " & contextTokens & " " & inputs & " >> " & quoted form of logPath & " 2>&1")
